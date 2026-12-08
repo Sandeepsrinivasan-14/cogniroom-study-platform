@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { socketService } from '../api/socket';
 import WhiteboardHelper from '../components/WhiteboardHelper';
 
@@ -86,7 +86,6 @@ const Whiteboard = ({ roomId }) => {
       window.removeEventListener('resize', resizeCanvas);
       socketService.off('whiteboard_update', handleDraw);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const pointerPos = (e) => {

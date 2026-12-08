@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useState, useEffect, useRef } from 'react';
+import { useAuth } from '../context/useAuth';
 import { api } from '../api/client';
 import { socketService } from '../api/socket';
 import GlassCard from './GlassCard';

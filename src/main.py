@@ -11,6 +11,7 @@ import socketio
 import sqlalchemy
 from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from jose import jwt
 from pydantic import BaseModel
@@ -429,62 +430,96 @@ def get_my_events(
 # ========== SOCKET.IO EVENTS ==========
 # These will be accessible at ws://localhost:8000/socket.io
 @sio.event
-async def connect(sid, environ):
-    print(f"Client connected: {sid}")
+async def connect(sid, environ, auth):
+    token = auth.get("token") if isinstance(auth, dict) else None
+    if not isinstance(token, str) or not token:
+        return False
+    with SessionLocal() as db:
+        try:
+            user = await get_current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), db)
+        except (HTTPException, ValueError):
+            return False
+        await sio.save_session(sid, {"user_id": user.id})
 
-@sio.event
-async def disconnect(sid):
-    print(f"Client disconnected: {sid}")
 
 @sio.event
 async def joinroom(sid, data):
-    room_id = str(data.get("room_id"))
-    print(f"joinroom called for sid={sid}, room_id={room_id}")
-    await sio.save_session(sid, {"room_id": room_id})
-    await sio.enter_room(sid, room=room_id)
-    await sio.emit("system_message", {"msg": f"User joined room {room_id}"}, room=room_id)
+    try:
+        room_id = int(data["room_id"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    session = await sio.get_session(sid)
+    with SessionLocal() as db:
+        member = db.query(RoomMember).filter_by(room_id=room_id, user_id=session["user_id"]).first()
+    if member is None:
+        return False
+
+    room = str(room_id)
+    previous = session.get("room_id")
+    if previous == room:
+        return True
+    if previous is not None:
+        await sio.leave_room(sid, previous)
+    await sio.enter_room(sid, room)
+    await sio.save_session(sid, {**session, "room_id": room})
+    await sio.emit("system_message", {"msg": f"User joined room {room_id}"}, room=room)
+    return True
+
+
+@sio.event
+async def leaveroom(sid, data):
+    session = await sio.get_session(sid)
+    current = session.get("room_id")
+    if current is not None and current == str(data.get("room_id")):
+        await sio.leave_room(sid, current)
+        session.pop("room_id")
+        await sio.save_session(sid, session)
+
 
 @sio.event
 async def chatmessage(sid, data):
     session = await sio.get_session(sid)
     room_id = session.get("room_id")
     message = data.get("message")
-    user_id = data.get("user_id")
-    print(f"chatmessage from sid={sid} in room={room_id}: {message}")
+    user_id = session["user_id"]
+    if not room_id or not isinstance(message, str) or not message.strip():
+        return
+
     await sio.emit("chatmessage", {"message": message, "user_id": user_id}, room=room_id)
     await async_log_event(
         room_id=room_id,
         event_type="chat_message",
-        payload={"user_id": user_id, "message_length": len(message) if message else 0},
+        payload={"user_id": user_id, "message_length": len(message)},
     )
+
 
 @sio.event
 async def whiteboard_update(sid, data):
     session = await sio.get_session(sid)
-    room_id = str(data.get("room_id") or session.get("room_id"))
-    user_id = data.get("user_id")
-
-    if not room_id or user_id is None:
+    room_id = session.get("room_id")
+    if not room_id:
         return
 
-    await sio.emit("whiteboard_update", data, room=room_id)
+    user_id = session["user_id"]
+    await sio.emit("whiteboard_update", {**data, "room_id": room_id, "user_id": user_id}, room=room_id)
     await async_log_event(
         room_id=room_id,
         event_type="whiteboard_update",
         payload=f"user_id={user_id}",
     )
 
+
 @sio.event
 async def quiz_start(sid, data):
     session = await sio.get_session(sid)
-    room_id = str(data.get("room_id") or session.get("room_id"))
+    room_id = session.get("room_id")
     quiz_id = data.get("quiz_id")
-    started_by = data.get("started_by")
+    started_by = session["user_id"]
 
     if not room_id or quiz_id is None:
         return
 
-    await sio.emit("quiz_start", data, room=room_id)
+    await sio.emit("quiz_start", {**data, "room_id": room_id, "started_by": started_by}, room=room_id)
     await async_log_event(
         room_id=room_id,
         event_type="quiz_started",
@@ -494,17 +529,17 @@ async def quiz_start(sid, data):
 @sio.event
 async def quiz_answer(sid, data):
     session = await sio.get_session(sid)
-    room_id = str(data.get("room_id") or session.get("room_id"))
+    room_id = session.get("room_id")
     quiz_id = data.get("quiz_id")
     question_id = data.get("question_id")
-    user_id = data.get("user_id")
+    user_id = session["user_id"]
     selected_index = data.get("selected_index")
     response_time_ms = data.get("response_time_ms")
 
     if not room_id or quiz_id is None or question_id is None or user_id is None:
         return
 
-    await sio.emit("quiz_answer", data, room=room_id)
+    await sio.emit("quiz_answer", {**data, "room_id": room_id, "user_id": user_id}, room=room_id)
     await async_log_event(
         room_id=room_id,
         event_type="quiz_answered",
@@ -514,15 +549,15 @@ async def quiz_answer(sid, data):
 @sio.event
 async def presence_update(sid, data):
     session = await sio.get_session(sid)
-    room_id = str(data.get("room_id") or session.get("room_id"))
-    user_id = data.get("user_id")
+    room_id = session.get("room_id")
+    user_id = session["user_id"]
     status = data.get("status")
     tab_visible = data.get("tab_visible")
 
     if room_id is None or user_id is None or status is None:
         return
 
-    await sio.emit("presence_update", data, room=room_id)
+    await sio.emit("presence_update", {**data, "room_id": room_id, "user_id": user_id}, room=room_id)
     await async_log_event(
         room_id=room_id,
         event_type="presence_update",
@@ -536,8 +571,8 @@ async def presence_update(sid, data):
 @sio.event
 async def webcam_load_update(sid, data):
     session = await sio.get_session(sid)
-    room_id_raw = data.get("room_id") or session.get("room_id")
-    user_id = data.get("user_id")
+    room_id_raw = session.get("room_id")
+    user_id = session["user_id"]
     load_score = data.get("load_score")
 
     if room_id_raw is None or user_id is None or load_score is None:

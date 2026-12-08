@@ -22,7 +22,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           # Surface the first failures as annotations so they show on the PR checks page.
           grep -E "^(FAILED|ERROR)|^E  " pytest.log | head -8 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
-          exit $rc
+          exit "$rc"
 
   frontend:
     runs-on: ubuntu-latest
@@ -37,4 +37,5 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint -- --max-warnings=0
       - run: npm run build

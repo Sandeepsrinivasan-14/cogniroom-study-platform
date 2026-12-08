@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useState, useEffect, useRef } from 'react';
+import { useAuth } from '../context/useAuth';
 import { socketService } from '../api/socket';
 import { Send, MessageCircle } from 'lucide-react';
 
@@ -8,7 +8,6 @@ const ChatPanel = ({ roomId }) => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const messagesEndRef = useRef(null);
-  const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     const handleNewMessage = (data) => {
@@ -30,10 +29,8 @@ const ChatPanel = ({ roomId }) => {
     e.preventDefault();
     if (!newMessage.trim()) return;
 
-    setIsSending(true);
     socketService.sendChatMessage(newMessage, user.id, roomId);
     setNewMessage('');
-    setTimeout(() => setIsSending(false), 300);
   };
 
   return (

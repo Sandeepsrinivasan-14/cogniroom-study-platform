@@ -1,26 +1,29 @@
 import { io } from 'socket.io-client';
+import { API_BASE_URL } from './client';
 
 class SocketService {
   constructor() {
     this.socket = null;
+    this.roomId = null;
     this.listeners = new Map();
   }
 
   connect(token) {
     if (this.socket) {
+      if (token) this.socket.auth = { token };
       if (this.socket.connected) return;
       this.socket.connect();
       return;
     }
 
-    // Connect without path, standard setup
-    this.socket = io('http://localhost:8000', {
+    if (!token) return;
+    this.socket = io(API_BASE_URL, {
       auth: { token },
       transports: ['websocket', 'polling'],
     });
 
     this.socket.on('connect', () => {
-      console.log('Socket connected:', this.socket.id);
+      if (this.roomId !== null) this.socket.emit('joinroom', { room_id: this.roomId });
     });
 
     this.socket.on('disconnect', () => {
@@ -37,18 +40,18 @@ class SocketService {
       this.socket.disconnect();
       this.socket = null;
     }
+    this.roomId = null;
   }
 
   joinRoom(roomId) {
-    if (!this.socket) return;
-    
-    if (this.socket.connected) {
-      this.socket.emit('joinroom', { room_id: roomId });
-    } else {
-      // If not connected, add a one-time listener to join when connected
-      this.socket.once('connect', () => {
-        this.socket.emit('joinroom', { room_id: roomId });
-      });
+    this.roomId = roomId;
+    this.emit('joinroom', { room_id: roomId });
+  }
+
+  leaveRoom(roomId) {
+    if (this.roomId === roomId) {
+      this.roomId = null;
+      this.emit('leaveroom', { room_id: roomId });
     }
   }
 

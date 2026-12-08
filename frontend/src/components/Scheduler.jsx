@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { socketService } from '../api/socket';
 import { apiCall } from '../api/client';
 import GlassCard from './GlassCard';
@@ -18,9 +18,10 @@ const Scheduler = ({ roomId }) => {
   const [form, setForm] = useState({ title: '', start_time: '', duration_minutes: 30 });
   const [timers, setTimers] = useState({});
 
-  const fetchItems = async () => {
+  const fetchItems = useCallback(async (isCurrent = () => true) => {
     try {
       const data = await apiCall(`/rooms/${roomId}/schedule/`);
+      if (!isCurrent()) return;
       setItems(data);
       const initTimers = {};
       data.forEach((it) => {
@@ -32,12 +33,15 @@ const Scheduler = ({ roomId }) => {
     } catch (e) {
       console.error('Failed to load schedule', e);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  };
+  }, [roomId]);
 
   useEffect(() => {
-    fetchItems();
+    let current = true;
+    void Promise.resolve().then(() => {
+      if (current) return fetchItems(() => current);
+    });
     const interval = setInterval(() => {
       setTimers((prev) => {
         const updated = { ...prev };
@@ -51,7 +55,7 @@ const Scheduler = ({ roomId }) => {
     socketService.connect();
     const handler = (data) => {
       const { room_id, timers: socketTimers } = data;
-      if (parseInt(room_id) === roomId) {
+      if (String(room_id) === String(roomId)) {
         setTimers((prev) => {
           const updated = { ...prev };
           socketTimers.forEach((t) => {
@@ -64,10 +68,11 @@ const Scheduler = ({ roomId }) => {
     socketService.on('timer_update', handler);
 
     return () => {
+      current = false;
       clearInterval(interval);
       socketService.off('timer_update', handler);
     };
-  }, [roomId]);
+  }, [fetchItems, roomId]);
 
   const openModal = (item = null) => {
     if (item) {

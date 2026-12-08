@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { getAuthToken } from '../api/client';
 import GlassCard from './GlassCard';
 import { RefreshCw } from 'lucide-react';

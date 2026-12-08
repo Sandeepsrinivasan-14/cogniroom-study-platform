@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { socketService } from '../api/socket';
 import ChatPanel from '../components/ChatPanel';
@@ -26,7 +26,7 @@ const RoomView = () => {
 
   useEffect(() => {
     socketService.joinRoom(roomId);
-    return () => {};
+    return () => socketService.leaveRoom(roomId);
   }, [roomId]);
 
   return (
@@ -128,7 +128,7 @@ const RoomView = () => {
                 style={{ position: 'absolute', inset: 0 }}
               >
                 {activeTab === 'whiteboard' && <Whiteboard roomId={roomId} />}
-                {activeTab === 'quizzes' && <QuizPanel roomId={roomId} />}
+                {activeTab === 'quizzes' && <QuizPanel key={roomId} roomId={roomId} />}
                 {activeTab === 'flashcards' && <FlashcardViewer roomId={roomId} />}
                 {activeTab === 'code' && <CodeEditor roomId={roomId} />}
               </motion.div>
@@ -141,7 +141,7 @@ const RoomView = () => {
           initial={{ opacity: 0, x: 15 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3 }}
           style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', overflowY: 'auto' }}
         >
-          <div className="glass-panel"><Scheduler roomId={roomId} /></div>
+          <div className="glass-panel"><Scheduler key={roomId} roomId={roomId} /></div>
           <div className="glass-panel"><LiveMetrics roomId={roomId} /></div>
           <div className="glass-panel" style={{ flex: 1, minHeight: '280px' }}><AIPanel roomId={roomId} /></div>
         </motion.div>

@@ -1,6 +1,6 @@
-import React, { useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { Sparkles, Shield, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Particles from "react-tsparticles";

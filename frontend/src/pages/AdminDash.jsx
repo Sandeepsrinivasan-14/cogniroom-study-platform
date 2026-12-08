@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import GlassCard from '../components/GlassCard';
-import { Server, Users, Layers, Activity } from 'lucide-react';
+import { Users, Layers, Activity } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const AdminDash = () => {

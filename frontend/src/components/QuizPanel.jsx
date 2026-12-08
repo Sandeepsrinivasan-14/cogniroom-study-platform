@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { api } from '../api/client';
 import { Brain, Wand2, RefreshCw, CheckCircle2 } from 'lucide-react';
 
@@ -6,27 +6,30 @@ const QuizPanel = ({ roomId }) => {
   const [quizzes, setQuizzes] = useState([]);
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [answers, setAnswers] = useState({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [aiTopic, setAiTopic] = useState('');
   const [showAiGen, setShowAiGen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [scoreResult, setScoreResult] = useState(null);
 
-  useEffect(() => {
-    loadQuizzes();
-  }, [roomId]);
-
-  const loadQuizzes = async () => {
+  const loadQuizzes = useCallback(async (isCurrent = () => true) => {
     try {
-      setLoading(true);
       const data = await api.getQuizzes(roomId);
-      setQuizzes(data);
+      if (isCurrent()) setQuizzes(data);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  };
+  }, [roomId]);
+
+  useEffect(() => {
+    let current = true;
+    void Promise.resolve().then(() => {
+      if (current) return loadQuizzes(() => current);
+    });
+    return () => { current = false; };
+  }, [loadQuizzes]);
 
   const handleGenerateAI = async (e) => {
     e.preventDefault();

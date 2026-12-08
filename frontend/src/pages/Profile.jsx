@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useState } from 'react';
+import { useAuth } from '../context/useAuth';
 import GlassCard from '../components/GlassCard';
 import { User, Mail, Shield, Camera, Bell, Moon, LogOut } from 'lucide-react';
 import { motion } from 'framer-motion';
